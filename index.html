@@ -17,9 +17,11 @@ header{background:var(--deep);padding:18px max(16px,3vw) 14px}
 .top{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 18px;max-width:1240px;margin:0 auto 12px}
 h1{font-size:32px;line-height:1.05;margin:0}
 #status{margin:0;font-size:14px;color:#d9ceb6}
-nav{display:flex;flex-wrap:wrap;gap:8px;max-width:1240px;margin:auto}
+nav{display:flex;flex-wrap:wrap;gap:6px;max-width:1240px;margin:auto}
 nav span{flex:1 1 0}
-button{font:inherit;min-height:44px;padding:0 16px;border:1px solid #87775a;border-radius:6px;background:transparent;color:var(--lite);cursor:pointer}
+nav button{font-size:15px}
+#del{min-width:148px}#mid{min-width:120px}
+button{font:inherit;min-height:44px;padding:0 11px;border:1px solid #87775a;border-radius:6px;background:transparent;color:var(--lite);cursor:pointer}
 button:hover:not(:disabled){background:#574a34}
 button:disabled{opacity:.4;cursor:default}
 button.go{background:var(--wine);border-color:var(--wine)}
@@ -42,7 +44,7 @@ dialog :focus-visible{outline-color:#8f1d3f}
 <header>
 <div class="top"><h1>The Reserve menu</h1><p id="status" role="status">Opening…</p></div>
 <nav aria-label="Menu tools">
-<button class="edit" id="add">Add row</button><button class="edit" id="sub">Add subheader</button><button class="edit" id="del">Remove last row</button><button class="edit" id="up" disabled>Move up</button><button class="edit" id="down" disabled>Move down</button><button class="edit" id="undo" disabled>Undo</button><button class="edit" id="redo" disabled>Redo</button><span></span><button id="sign" hidden>Sign in to edit</button><button id="print">Print</button><button id="pdf" class="go">Export PDF</button>
+<button class="edit" id="add">Add row</button><button class="edit" id="sub">Add subheader</button><button class="edit" id="del">Remove last row</button><button class="edit" id="up" disabled>Move up</button><button class="edit" id="down" disabled>Move down</button><button class="edit" id="mid">Recenter text</button><button class="edit" id="undo" disabled>Undo</button><button class="edit" id="redo" disabled>Redo</button><span></span><button id="sign" hidden>Sign in to edit</button><button id="print">Print</button><button id="pdf" class="go">Export PDF</button>
 </nav></header>
 <dialog id="login" aria-labelledby="lt"><form id="form"><h2 id="lt">Sign in to edit</h2>
 <label>Email<input id="email" type="email" autocomplete="username" required></label>
@@ -58,10 +60,11 @@ main{padding:24px max(16px,3vw) 40px}
 .half{width:528px;height:816px;padding:62px 24px 46px;display:flex;flex-direction:column}
 .half h2{margin:0;text-align:center;font-weight:700;font-size:25px;line-height:1.2;letter-spacing:2px;padding-left:2px;text-transform:none;user-select:none;cursor:default}
 .list{flex:1 1 0;min-height:0;margin-top:26px;display:flex;flex-direction:column;justify-content:center;gap:var(--g,44px);font-size:calc(13.5px*var(--k,1));line-height:1.32}
-.row{display:grid;grid-template-columns:minmax(0,1fr) 34px 32px;column-gap:10px;padding-left:86px;position:relative;flex:none}
+.row{display:grid;grid-template-columns:minmax(0,1fr) 34px 32px;column-gap:10px;position:relative;flex:none}
 .row.sel::before{content:"";position:absolute;inset:-7px -8px;background:#f5eff0;border-radius:5px}
 .row>*{position:relative}
-.sub{display:block;padding-left:0;margin-bottom:calc(var(--g,44px)*-.45)}
+.mid .row:not(.sub){padding-left:86px}
+.sub{display:block;margin-bottom:calc(var(--g,44px)*-.45)}
 .h{font-weight:700;font-size:1.12em;text-align:center}
 .grip{position:absolute;left:-24px;top:50%;width:28px;height:40px;margin-top:-20px;cursor:grab;touch-action:none;opacity:.45;background:radial-gradient(circle,var(--ink) 1.6px,transparent 2.1px) 0 0/6px 6px;background-clip:content-box;background-origin:content-box;padding:11px 8px}
 .row:hover .grip,.row.sel .grip{opacity:1}
@@ -102,10 +105,13 @@ const clean=a=>a.map(x=>x.h!=null?{h:String(x.h)}:row([x.n,x.r,x.y,x.p].map(v=>S
 let rows=start.map(row),sel=-1,ready=false,past=[],future=[],lastKey='',lastT=0;
 let stopDrag=null;
 let ref=null,timer=0,dirty=false,writing=false,latest=null,composing=false;
+let center=false,drawing=false;
+const state=()=>({rows:copy(),center}),load=d=>{rows=clean(Array.isArray(d)?d:d.rows);center=d.center===true},same=d=>JSON.stringify(clean(d.rows))===JSON.stringify(rows)&&(d.center===true)===center;
 const say=t=>$('status').textContent=t, copy=()=>rows.map(x=>({...x}));
 
 function el(t,c,txt){const e=document.createElement(t);if(c)e.className=c;if(txt)e.textContent=txt;return e}
 function render(){
+  drawing=true;sheet.classList.toggle('mid',center);
   sheet.replaceChildren(...[0,1].map(s=>{
     const h=el('section','half');h.setAttribute('aria-label',s?'Right copy':'Left copy');
     h.append(el('h2','','THE RESERVE'));const l=el('div','list');
@@ -116,13 +122,15 @@ function render(){
       if(ready){const z=el('i','grip');z.setAttribute('aria-hidden','true');z.title='Drag to move';d.append(z)}
       l.append(d)});
     h.append(l);return h}));
+  drawing=false;
   mark();fit()}
 function mark(){
   document.body.classList.toggle('view',!ready);
   if(sel>=rows.length)sel=-1;
   sheet.querySelectorAll('.row').forEach(d=>d.classList.toggle('sel',+d.dataset.i===sel));
   $('del').textContent=sel<0?'Remove last row':rows[sel].h!=null?'Remove subheader':'Remove row';
-  $('add').disabled=$('sub').disabled=!ready;$('del').disabled=!ready||!rows.length;
+  $('add').disabled=$('sub').disabled=$('mid').disabled=!ready;
+  $('mid').textContent=center?'Undo recenter':'Recenter text';$('del').disabled=!ready||!rows.length;
   $('up').disabled=!ready||sel<1;$('down').disabled=!ready||sel<0||sel>rows.length-2;
   $('undo').disabled=!past.length;$('redo').disabled=!future.length}
 // Tighten spacing first, then type size, so every row stays on the page.
@@ -137,29 +145,29 @@ function size(){const w=$('view').clientWidth,k=w<640?w/528:w/1056;
   sheet.style.transform=`scale(${k})`;$('box').style.width=1056*k+'px';$('box').style.height=816*k+'px'}
 const cell=(s,i,k)=>sheet.children[s]?.querySelectorAll('.row')[i]?.querySelector('.'+k);
 function focus(s,i,k){const e=cell(s,i,k);if(!e)return;e.focus();const r=document.createRange();r.selectNodeContents(e);r.collapse(false);const g=getSelection();g.removeAllRanges();g.addRange(r)}
-function push(key){const t=Date.now();if(!key||key!==lastKey||t-lastT>1200){past.push(copy());if(past.length>200)past.shift()}future=[];lastKey=key||'';lastT=t}
-function act(fn){const old=copy(),os=sel;push();fn();render();
-  if(!fit()){past.pop();rows=old;sel=os;render();say('The page is full. Remove a row to add another.');return false}
+function push(key){const t=Date.now();if(!key||key!==lastKey||t-lastT>1200){past.push(state());if(past.length>200)past.shift()}future=[];lastKey=key||'';lastT=t}
+function act(fn){const old=state(),os=sel;push();fn();render();
+  if(!fit()){past.pop();load(old);sel=os;render();say('The page is full. Remove a row to add another.');return false}
   changed();return true}
 
 function changed(){dirty=true;
-  if(!ref){try{localStorage.setItem(KEY,JSON.stringify(rows))}catch{}dirty=false;say('Saved in this browser only');return}
+  if(!ref){try{localStorage.setItem(KEY,JSON.stringify(state()))}catch{}dirty=false;say('Saved in this browser only');return}
   say('Saving…');clearTimeout(timer);timer=setTimeout(flush,400)}
 async function flush(){if(!ref||writing||!dirty)return;
   writing=true;dirty=false;let bad=null;
-  try{await ref.set({rows:copy()})}catch(e){bad=e}
+  try{await ref.set(state())}catch(e){bad=e}
   writing=false;
   if(bad){dirty=true;say(bad.code==='permission-denied'?'This login isn’t allowed to edit, so your changes weren’t saved.':'Couldn’t save. Check your connection, then make another edit.')}
   else if(dirty)flush();else{say('Saved for everyone');if(latest)take(latest)}}
 addEventListener('beforeunload',e=>{if(dirty||writing){clearTimeout(timer);flush();e.preventDefault()}});
 // Show someone else's change, keeping the cursor where it was.
-function take(d){latest=d;if(dirty||writing||composing||!Array.isArray(d?.rows))return;
-  const r=clean(d.rows);if(JSON.stringify(r)===JSON.stringify(rows))return;
+function take(d){latest=d;if(dirty||writing||composing||!Array.isArray(d?.rows)||same(d))return;
+  const r=clean(d.rows);
   stopDrag?.();
   const f=document.activeElement?.closest?.('.f'),g=getSelection();let at=null;
   if(f)at=[[...sheet.children].indexOf(f.closest('.half')),+f.closest('.row').dataset.i,f.dataset.k,g.focusNode?.nodeType===3?g.focusOffset:0];
   const mine=at&&JSON.stringify(rows[at[1]]),old=at&&rows[at[1]];
-  rows=r;past=[];future=[];
+  load(d);past=[];future=[];
   if(at){ // follow the row if it moved; let go if it was removed
     let i=r.findIndex(x=>JSON.stringify(x)===mine);
     if(i<0)i=r.findIndex(x=>old.h?x.h===old.h:old.n&&x.n===old.n);
@@ -182,6 +190,10 @@ sheet.addEventListener('input',e=>{const f=e.target.closest('.f');if(!f)return;
 sheet.addEventListener('keydown',e=>{const f=e.target.closest('.f');if(!f||e.key!=='Enter'||e.isComposing)return;e.preventDefault();
   const s=[...sheet.children].indexOf(f.closest('.half')),all=[...sheet.children[s].querySelectorAll('.f')],n=all[all.indexOf(f)+1];
   if(n)focus(s,+n.closest('.row').dataset.i,n.dataset.k)});
+// Stray spaces push a centered line sideways, so tidy them when leaving a field.
+sheet.addEventListener('blur',e=>{const f=e.target.closest?.('.f');if(!f||drawing||!ready)return;
+  const i=+f.closest('.row').dataset.i,k=f.dataset.k,v=rows[i]?.[k],t=v?.replace(/\s+/g,' ').trim();
+  if(v==null||v===t||f.textContent!==v)return;rows[i][k]=t;for(const s of[0,1]){const c=cell(s,i,k);if(c)c.textContent=t}changed()},true);
 sheet.addEventListener('drop',e=>e.preventDefault());
 sheet.addEventListener('paste',e=>{const f=e.target.closest('.f');if(!f)return;e.preventDefault();
   const t=e.clipboardData.getData('text/plain').replace(/\r/g,'').replace(/\n+$/,'');
@@ -192,11 +204,12 @@ sheet.addEventListener('paste',e=>{const f=e.target.closest('.f');if(!f)return;e
 document.addEventListener('keydown',e=>{if($('login').open||!(e.metaKey||e.ctrlKey))return;const k=e.key.toLowerCase();
   if(k==='z'||k==='y'){e.preventDefault();go(k==='y'||e.shiftKey)}});
 function go(fwd){const a=fwd?future:past,b=fwd?past:future;if(!a.length||!ready)return;
-  b.push(copy());rows=a.pop();lastKey='';render();changed()}
+  b.push(state());load(a.pop());lastKey='';render();changed()}
 $('undo').onclick=()=>go(false);$('redo').onclick=()=>go(true);
 $('add').onclick=()=>{const i=sel<0?rows.length:sel+1;if(act(()=>{rows.splice(i,0,row());sel=i}))focus(0,i,'n')};
 $('sub').onclick=()=>{const i=sel<0?rows.length:sel;if(act(()=>{rows.splice(i,0,{h:''});sel=i}))focus(0,i,'h')};
 $('del').onclick=()=>act(()=>{rows.splice(sel<0?rows.length-1:sel,1);sel=-1});
+$('mid').onclick=()=>act(()=>{center=!center});
 const move=d=>()=>act(()=>{const[x]=rows.splice(sel,1);sel+=d;rows.splice(sel,0,x)});
 $('up').onclick=move(-1);$('down').onclick=move(1);
 
@@ -252,7 +265,7 @@ document.fonts.ready.then(fit);
 const hold=on=>{document.body.classList.toggle('load',on);$('print').disabled=$('pdf').disabled=on};
 const cfg=typeof firebaseConfig==='undefined'?null:firebaseConfig;
 if(!cfg?.projectId||/PASTE/.test(cfg.projectId)){
-  try{const r=JSON.parse(localStorage.getItem(KEY));if(Array.isArray(r))rows=clean(r)}catch{}
+  try{const r=JSON.parse(localStorage.getItem(KEY));if(Array.isArray(r)||Array.isArray(r?.rows))load(r)}catch{}
   ready=true;render();say('Not connected to the shared menu yet. Edits stay in this browser.')
 }else if(hold(true),!window.firebase?.firestore||!firebase.auth)say('The shared menu didn’t load. Check your connection and reload.');
 else{
@@ -261,7 +274,7 @@ else{
   const menu=firebase.firestore().collection('menus').doc('reserve');
   let user=null,loaded=false;
   const gate=()=>{const was=ready;ready=!!user&&loaded;ref=ready?menu:null;sign.textContent=user?'Sign out':'Sign in to edit';
-    if(was!==ready)render();if(loaded)say(user?'Signed in. Changes save for everyone.':'View only')};
+    if(was!==ready)render();if(loaded)say(user?'Signed in, edits save':'View only')};
   say('Loading the menu…');
   const slow=setTimeout(()=>{if(!loaded)say('Still loading the shared menu. Check your connection.')},10000);
   menu.onSnapshot(s=>{
