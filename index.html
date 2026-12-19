@@ -55,26 +55,33 @@ main{padding:24px max(16px,3vw) 40px}
 #box{position:relative;overflow:clip;margin:auto}
 #sheet{width:1056px;height:816px;background:#fff;color:var(--ink);transform-origin:0 0;display:flex;position:relative}
 #sheet::after{content:"";position:absolute;left:50%;top:0;bottom:0;border-left:1px dashed #cfc7b6}
-.half{width:528px;height:816px;padding:62px 30px 46px;display:flex;flex-direction:column}
-.half h2{margin:0;text-align:center;font-weight:700;font-size:25px;line-height:1.2;letter-spacing:2px;text-transform:none;user-select:none;cursor:default}
+.half{width:528px;height:816px;padding:62px 24px 46px;display:flex;flex-direction:column}
+.half h2{margin:0;text-align:center;font-weight:700;font-size:25px;line-height:1.2;letter-spacing:2px;padding-left:2px;text-transform:none;user-select:none;cursor:default}
 .list{flex:1 1 0;min-height:0;margin-top:26px;display:flex;flex-direction:column;justify-content:center;gap:var(--g,44px);font-size:calc(13.5px*var(--k,1));line-height:1.32}
-.row{display:grid;grid-template-columns:minmax(0,1fr) 36px 32px;column-gap:12px;position:relative;flex:none}
-.row.sel::before{content:"";position:absolute;inset:-7px -12px;background:#f5eff0;border-radius:5px}
+.row{display:grid;grid-template-columns:minmax(0,1fr) 34px 32px;column-gap:10px;padding-left:86px;position:relative;flex:none}
+.row.sel::before{content:"";position:absolute;inset:-7px -8px;background:#f5eff0;border-radius:5px}
 .row>*{position:relative}
-.sub{display:block;margin-bottom:calc(var(--g,44px)*-.45)}
+.sub{display:block;padding-left:0;margin-bottom:calc(var(--g,44px)*-.45)}
 .h{font-weight:700;font-size:1.12em;text-align:center}
+.grip{position:absolute;left:-24px;top:50%;width:28px;height:40px;margin-top:-20px;cursor:grab;touch-action:none;opacity:.45;background:radial-gradient(circle,var(--ink) 1.6px,transparent 2.1px) 0 0/6px 6px;background-clip:content-box;background-origin:content-box;padding:11px 8px}
+.row:hover .grip,.row.sel .grip{opacity:1}
+body.drag,body.drag *{cursor:grabbing!important;user-select:none}
+.row.lift{opacity:.35}
+.list{position:relative}
+.mark{position:absolute;left:-6px;right:-6px;height:3px;margin-top:-1.5px;border-radius:2px;background:var(--wine);pointer-events:none}
+body.view .grip{display:none}
 body.out .sub:has(.f:empty),body.view .sub:has(.f:empty){display:none}
 .n,.r{text-align:center}
-.f{outline:0;border-radius:3px;min-height:1.32em;overflow-wrap:anywhere;white-space:pre-wrap;cursor:text;font-variant-ligatures:none}
+.f{outline:0;border-radius:3px;min-height:1.32em;overflow-wrap:anywhere;white-space:pre-wrap;text-wrap:balance;cursor:text;font-variant-ligatures:none}
 .f:hover{box-shadow:0 0 0 2px #e4dccb}
 .f:focus{box-shadow:0 0 0 2px var(--wine)}
 .f:empty::before{content:attr(data-ph);color:#8d8371}
 .hint{max-width:1240px;margin:16px auto 0;font-size:15px;color:#e5dcc8}
 @page{size:11in 8.5in;margin:0}
-@media print{dialog{display:none!important}html,body{background:#fff;width:11in;height:8.5in;min-height:0;overflow:hidden}header,.hint,#sheet::after,.row.sel::before,.f:empty::before{display:none!important}main{padding:0}#view{overflow:visible;max-width:none}#box{width:11in!important;height:8.5in!important}#sheet{transform:none!important}.f{box-shadow:none!important}}
+@media print{dialog{display:none!important}html,body{background:#fff;width:11in;height:8.5in;min-height:0;overflow:hidden}header,.hint,.grip,.mark,#sheet::after,.row.sel::before,.f:empty::before{display:none!important}main{padding:0}#view{overflow:visible;max-width:none}#box{width:11in!important;height:8.5in!important}#sheet{transform:none!important}.f{box-shadow:none!important}}
 </style>
 <main><div id="view"><div id="box"><div id="sheet"></div></div></div>
-<p class="hint edit">Click any text to edit it. Enter moves to the next field. Add subheader places one above the selected row; blank ones don’t print. Cells pasted from a spreadsheet fill in order: wine, region, vintage, price.</p></main>
+<p class="hint edit">Click any text to edit it. Drag the dots beside an item to move it. Enter moves to the next field. Add subheader places one above the selected row; blank ones don’t print. Cells pasted from a spreadsheet fill in order: wine, region, vintage, price.</p></main>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.2/jspdf.umd.min.js"></script>
 <script src="https://www.gstatic.com/firebasejs/13.5.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/13.5.1/firebase-auth-compat.js"></script>
@@ -93,6 +100,7 @@ const start=[
 const row=(a=[])=>({n:a[0]||'',r:a[1]||'',y:a[2]||'',p:a[3]||''});
 const clean=a=>a.map(x=>x.h!=null?{h:String(x.h)}:row([x.n,x.r,x.y,x.p].map(v=>String(v??''))));
 let rows=start.map(row),sel=-1,ready=false,past=[],future=[],lastKey='',lastT=0;
+let stopDrag=null;
 let ref=null,timer=0,dirty=false,writing=false,latest=null,composing=false;
 const say=t=>$('status').textContent=t, copy=()=>rows.map(x=>({...x}));
 
@@ -105,6 +113,7 @@ function render(){
       (b?[['h','Subheader','Subheader']]:F).forEach(([k,ph,lab],j)=>{const e=el('div','f '+k,x[k]);e.dataset.k=k;e.dataset.ph=ph;
         e.contentEditable=ready;e.spellcheck=false;e.setAttribute('role','textbox');e.setAttribute('aria-label',lab+', row '+(i+1));
         if(s)e.tabIndex=-1;(j<2&&!b?a:d).append(e);if(j===1)d.append(a)});
+      if(ready){const z=el('i','grip');z.setAttribute('aria-hidden','true');z.title='Drag to move';d.append(z)}
       l.append(d)});
     h.append(l);return h}));
   mark();fit()}
@@ -118,7 +127,7 @@ function mark(){
   $('undo').disabled=!past.length;$('redo').disabled=!future.length}
 // Tighten spacing first, then type size, so every row stays on the page.
 function fit(){
-  const l=sheet.querySelector('.list');const shown=[...l.children].filter(d=>d.offsetHeight);if(!shown.length)return true;
+  const l=sheet.querySelector('.list');const shown=[...l.querySelectorAll('.row')].filter(d=>d.offsetHeight);if(!shown.length)return true;
   const ok=(g,k)=>{sheet.style.setProperty('--g',g+'px');sheet.style.setProperty('--k',k);
     const a=shown[0],b=shown.at(-1);return b.offsetTop+b.offsetHeight-a.offsetTop<=l.clientHeight};
   for(let g=44;g>=12;g-=2)if(ok(g,1))return true;
@@ -146,6 +155,7 @@ addEventListener('beforeunload',e=>{if(dirty||writing){clearTimeout(timer);flush
 // Show someone else's change, keeping the cursor where it was.
 function take(d){latest=d;if(dirty||writing||composing||!Array.isArray(d?.rows))return;
   const r=clean(d.rows);if(JSON.stringify(r)===JSON.stringify(rows))return;
+  stopDrag?.();
   const f=document.activeElement?.closest?.('.f'),g=getSelection();let at=null;
   if(f)at=[[...sheet.children].indexOf(f.closest('.half')),+f.closest('.row').dataset.i,f.dataset.k,g.focusNode?.nodeType===3?g.focusOffset:0];
   const mine=at&&JSON.stringify(rows[at[1]]),old=at&&rows[at[1]];
@@ -189,6 +199,26 @@ $('sub').onclick=()=>{const i=sel<0?rows.length:sel;if(act(()=>{rows.splice(i,0,
 $('del').onclick=()=>act(()=>{rows.splice(sel<0?rows.length-1:sel,1);sel=-1});
 const move=d=>()=>act(()=>{const[x]=rows.splice(sel,1);sel+=d;rows.splice(sel,0,x)});
 $('up').onclick=move(-1);$('down').onclick=move(1);
+
+// Drag an item by its dots; a line on both halves shows where it will land.
+sheet.addEventListener('pointerdown',e=>{const z=e.target.closest('.grip');if(!z||e.button||!ready||stopDrag)return;
+  e.preventDefault();document.activeElement?.blur();
+  const list=z.closest('.list'),from=+z.closest('.row').dataset.i,id=e.pointerId;let to=from;
+  sel=from;mark();document.body.classList.add('drag');
+  const lists=[...sheet.querySelectorAll('.list')],lines=lists.map(l=>{l.children[from].classList.add('lift');const m=el('div','mark');m.style.display='none';l.append(m);return m});
+  const move=v=>{if(v.pointerId!==id)return;
+    if(v.clientY<50)scrollBy(0,-14);else if(v.clientY>innerHeight-50)scrollBy(0,14);
+    const r=[...list.querySelectorAll('.row')];
+    to=r.findIndex(d=>{const b=d.getBoundingClientRect();return v.clientY<b.top+b.height/2});if(to<0)to=r.length;
+    const a=r[to-1],b=r[to],end=a&&a.offsetTop+a.offsetHeight,y=!a?b.offsetTop-9:!b?end+9:(end+b.offsetTop)/2,still=to===from||to===from+1;
+    lines.forEach(m=>{m.style.display=still?'none':'';m.style.top=y+'px'})};
+  const key=v=>{if(v.key==='Escape')stopDrag()};
+  const drop=v=>{if(v.pointerId!==id)return;stopDrag();
+    if(to!==from&&to!==from+1)act(()=>{const[x]=rows.splice(from,1);sel=to>from?to-1:to;rows.splice(sel,0,x)})};
+  const cancel=v=>{if(v.pointerId===id)stopDrag()};
+  stopDrag=()=>{stopDrag=null;document.body.classList.remove('drag');lines.forEach(m=>m.remove());sheet.querySelectorAll('.lift').forEach(d=>d.classList.remove('lift'));
+    removeEventListener('pointermove',move);removeEventListener('pointerup',drop);removeEventListener('pointercancel',cancel);removeEventListener('keydown',key)};
+  addEventListener('pointermove',move);addEventListener('pointerup',drop);addEventListener('pointercancel',cancel);addEventListener('keydown',key)});
 
 // Leave blank subheaders off anything printed or exported.
 const out=on=>{document.body.classList.toggle('out',on);fit()};
