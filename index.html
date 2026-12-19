@@ -42,7 +42,7 @@ dialog :focus-visible{outline-color:#8f1d3f}
 <header>
 <div class="top"><h1>The Reserve menu</h1><p id="status" role="status">Opening…</p></div>
 <nav aria-label="Menu tools">
-<button class="edit" id="add">Add row</button><button class="edit" id="del">Remove last row</button><button class="edit" id="up" disabled>Move up</button><button class="edit" id="down" disabled>Move down</button><button class="edit" id="undo" disabled>Undo</button><button class="edit" id="redo" disabled>Redo</button><span></span><button id="sign" hidden>Sign in to edit</button><button id="print">Print</button><button id="pdf" class="go">Export PDF</button>
+<button class="edit" id="add">Add row</button><button class="edit" id="sub">Add subheader</button><button class="edit" id="del">Remove last row</button><button class="edit" id="up" disabled>Move up</button><button class="edit" id="down" disabled>Move down</button><button class="edit" id="undo" disabled>Undo</button><button class="edit" id="redo" disabled>Redo</button><span></span><button id="sign" hidden>Sign in to edit</button><button id="print">Print</button><button id="pdf" class="go">Export PDF</button>
 </nav></header>
 <dialog id="login" aria-labelledby="lt"><form id="form"><h2 id="lt">Sign in to edit</h2>
 <label>Email<input id="email" type="email" autocomplete="username" required></label>
@@ -61,6 +61,9 @@ main{padding:24px max(16px,3vw) 40px}
 .row{display:grid;grid-template-columns:minmax(0,1fr) 36px 32px;column-gap:12px;position:relative;flex:none}
 .row.sel::before{content:"";position:absolute;inset:-7px -12px;background:#f5eff0;border-radius:5px}
 .row>*{position:relative}
+.sub{display:block;margin-bottom:calc(var(--g,44px)*-.45)}
+.h{font-weight:700;font-size:1.12em;text-align:center}
+body.out .sub:has(.f:empty),body.view .sub:has(.f:empty){display:none}
 .n,.r{text-align:center}
 .f{outline:0;border-radius:3px;min-height:1.32em;overflow-wrap:anywhere;white-space:pre-wrap;cursor:text;font-variant-ligatures:none}
 .f:hover{box-shadow:0 0 0 2px #e4dccb}
@@ -71,7 +74,7 @@ main{padding:24px max(16px,3vw) 40px}
 @media print{dialog{display:none!important}html,body{background:#fff;width:11in;height:8.5in;min-height:0;overflow:hidden}header,.hint,#sheet::after,.row.sel::before,.f:empty::before{display:none!important}main{padding:0}#view{overflow:visible;max-width:none}#box{width:11in!important;height:8.5in!important}#sheet{transform:none!important}.f{box-shadow:none!important}}
 </style>
 <main><div id="view"><div id="box"><div id="sheet"></div></div></div>
-<p class="hint edit">Click any text to edit it. Enter moves to the next field. Cells pasted from a spreadsheet fill in order: wine, region, vintage, price.</p></main>
+<p class="hint edit">Click any text to edit it. Enter moves to the next field. Add subheader places one above the selected row; blank ones don’t print. Cells pasted from a spreadsheet fill in order: wine, region, vintage, price.</p></main>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.2/jspdf.umd.min.js"></script>
 <script src="https://www.gstatic.com/firebasejs/13.5.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/13.5.1/firebase-auth-compat.js"></script>
@@ -88,7 +91,7 @@ const start=[
 ['Bodega Chacra, Pinot Noir, ‘Cincuenta y Cinco’,','Patagonia, Argentina','2022','80'],
 ['Bodega Chacra, Pinot Noir, ‘Treinta y Dos’,','Patagonia, Argentina','2021','170']];
 const row=(a=[])=>({n:a[0]||'',r:a[1]||'',y:a[2]||'',p:a[3]||''});
-const clean=a=>a.map(x=>row([x.n,x.r,x.y,x.p].map(v=>String(v??''))));
+const clean=a=>a.map(x=>x.h!=null?{h:String(x.h)}:row([x.n,x.r,x.y,x.p].map(v=>String(v??''))));
 let rows=start.map(row),sel=-1,ready=false,past=[],future=[],lastKey='',lastT=0;
 let ref=null,timer=0,dirty=false,writing=false,latest=null,composing=false;
 const say=t=>$('status').textContent=t, copy=()=>rows.map(x=>({...x}));
@@ -98,26 +101,26 @@ function render(){
   sheet.replaceChildren(...[0,1].map(s=>{
     const h=el('section','half');h.setAttribute('aria-label',s?'Right copy':'Left copy');
     h.append(el('h2','','THE RESERVE'));const l=el('div','list');
-    rows.forEach((x,i)=>{const d=el('div','row');d.dataset.i=i;const a=el('div');
-      F.forEach(([k,ph,lab],j)=>{const e=el('div','f '+k,x[k]);e.dataset.k=k;e.dataset.ph=ph;
+    rows.forEach((x,i)=>{const b=x.h!=null,d=el('div',b?'row sub':'row');d.dataset.i=i;const a=el('div');
+      (b?[['h','Subheader','Subheader']]:F).forEach(([k,ph,lab],j)=>{const e=el('div','f '+k,x[k]);e.dataset.k=k;e.dataset.ph=ph;
         e.contentEditable=ready;e.spellcheck=false;e.setAttribute('role','textbox');e.setAttribute('aria-label',lab+', row '+(i+1));
-        if(s)e.tabIndex=-1;(j<2?a:d).append(e);if(j===1)d.append(a)});
+        if(s)e.tabIndex=-1;(j<2&&!b?a:d).append(e);if(j===1)d.append(a)});
       l.append(d)});
     h.append(l);return h}));
-  fit();mark()}
+  mark();fit()}
 function mark(){
   document.body.classList.toggle('view',!ready);
   if(sel>=rows.length)sel=-1;
   sheet.querySelectorAll('.row').forEach(d=>d.classList.toggle('sel',+d.dataset.i===sel));
-  $('del').textContent=sel<0?'Remove last row':'Remove row';
-  $('add').disabled=!ready;$('del').disabled=!ready||!rows.length;
+  $('del').textContent=sel<0?'Remove last row':rows[sel].h!=null?'Remove subheader':'Remove row';
+  $('add').disabled=$('sub').disabled=!ready;$('del').disabled=!ready||!rows.length;
   $('up').disabled=!ready||sel<1;$('down').disabled=!ready||sel<0||sel>rows.length-2;
   $('undo').disabled=!past.length;$('redo').disabled=!future.length}
 // Tighten spacing first, then type size, so every row stays on the page.
 function fit(){
-  const l=sheet.querySelector('.list');if(!l.children.length)return true;
+  const l=sheet.querySelector('.list');const shown=[...l.children].filter(d=>d.offsetHeight);if(!shown.length)return true;
   const ok=(g,k)=>{sheet.style.setProperty('--g',g+'px');sheet.style.setProperty('--k',k);
-    const a=l.firstChild,b=l.lastChild;return b.offsetTop+b.offsetHeight-a.offsetTop<=l.clientHeight};
+    const a=shown[0],b=shown.at(-1);return b.offsetTop+b.offsetHeight-a.offsetTop<=l.clientHeight};
   for(let g=44;g>=12;g-=2)if(ok(g,1))return true;
   for(let k=.97;k>=.69;k-=.03)if(ok(12*k,k))return true;
   return false}
@@ -149,7 +152,7 @@ function take(d){latest=d;if(dirty||writing||composing||!Array.isArray(d?.rows))
   rows=r;past=[];future=[];
   if(at){ // follow the row if it moved; let go if it was removed
     let i=r.findIndex(x=>JSON.stringify(x)===mine);
-    if(i<0)i=r.findIndex(x=>old.n&&x.n===old.n);
+    if(i<0)i=r.findIndex(x=>old.h?x.h===old.h:old.n&&x.n===old.n);
     if(i<0&&r[at[1]])i=at[1];
     sel=at[1]=i}
   else sel=-1;
@@ -172,22 +175,28 @@ sheet.addEventListener('keydown',e=>{const f=e.target.closest('.f');if(!f||e.key
 sheet.addEventListener('drop',e=>e.preventDefault());
 sheet.addEventListener('paste',e=>{const f=e.target.closest('.f');if(!f)return;e.preventDefault();
   const t=e.clipboardData.getData('text/plain').replace(/\r/g,'').replace(/\n+$/,'');
-  if(!t.includes('\t')){document.execCommand('insertText',false,t.replace(/\s*\n\s*/g,' '));return}
+  if(!t.includes('\t')||f.dataset.k==='h'){document.execCommand('insertText',false,t.replace(/\s*[\n\t]\s*/g,' '));return}
   const i=+f.closest('.row').dataset.i,c=F.findIndex(x=>x[0]===f.dataset.k);
-  act(()=>t.split('\n').forEach((line,a)=>{const x=rows[i+a]||(rows[i+a]=row());
-    line.split('\t').forEach((v,b)=>{if(F[c+b])x[F[c+b][0]]=v.trim()})}))});
+  act(()=>{let at=i;t.split('\n').forEach(line=>{while(rows[at]?.h!=null)at++;const x=rows[at]||(rows[at]=row());at++;
+    line.split('\t').forEach((v,b)=>{if(F[c+b])x[F[c+b][0]]=v.trim()})})})});
 document.addEventListener('keydown',e=>{if($('login').open||!(e.metaKey||e.ctrlKey))return;const k=e.key.toLowerCase();
   if(k==='z'||k==='y'){e.preventDefault();go(k==='y'||e.shiftKey)}});
 function go(fwd){const a=fwd?future:past,b=fwd?past:future;if(!a.length||!ready)return;
   b.push(copy());rows=a.pop();lastKey='';render();changed()}
 $('undo').onclick=()=>go(false);$('redo').onclick=()=>go(true);
 $('add').onclick=()=>{const i=sel<0?rows.length:sel+1;if(act(()=>{rows.splice(i,0,row());sel=i}))focus(0,i,'n')};
+$('sub').onclick=()=>{const i=sel<0?rows.length:sel;if(act(()=>{rows.splice(i,0,{h:''});sel=i}))focus(0,i,'h')};
 $('del').onclick=()=>act(()=>{rows.splice(sel<0?rows.length-1:sel,1);sel=-1});
 const move=d=>()=>act(()=>{const[x]=rows.splice(sel,1);sel+=d;rows.splice(sel,0,x)});
 $('up').onclick=move(-1);$('down').onclick=move(1);
 
+// Leave blank subheaders off anything printed or exported.
+const out=on=>{document.body.classList.toggle('out',on);fit()};
+addEventListener('beforeprint',()=>out(true));addEventListener('afterprint',()=>out(false));
+
 // Draw each word where the page shows it, as real text.
-function makePdf(){
+function makePdf(){out(true);try{return drawPdf()}finally{out(false)}}
+function drawPdf(){
   if(!window.jspdf)throw Error('lib');
   const d=new jspdf.jsPDF({orientation:'landscape',unit:'pt',format:'letter'});
   const faces=[...document.styleSheets].flatMap(s=>{try{return[...s.cssRules]}catch{return[]}}).filter(r=>r instanceof CSSFontFaceRule);
@@ -195,8 +204,8 @@ function makePdf(){
     d.addFileToVFS(w+'.ttf',b);d.addFont(w+'.ttf','Fig',w==='700'?'bold':'normal')}
   d.setProperties({title:'The Reserve'});d.setTextColor(92,78,53);
   const o=sheet.getBoundingClientRect(),q=792/o.width,tw=document.createTreeWalker(sheet,NodeFilter.SHOW_TEXT),R=document.createRange();
-  for(let n;n=tw.nextNode();){const cs=getComputedStyle(n.parentElement),fs=parseFloat(cs.fontSize)*.75,h=n.parentElement.tagName==='H2';
-    d.setFont('Fig',h?'bold':'normal');d.setFontSize(fs);
+  for(let n;n=tw.nextNode();){const cs=getComputedStyle(n.parentElement),fs=parseFloat(cs.fontSize)*.75,h=n.parentElement.tagName==='H2',bold=+cs.fontWeight>600;
+    d.setFont('Fig',bold?'bold':'normal');d.setFontSize(fs);
     const put=(a,b)=>{R.setStart(n,a);R.setEnd(n,b);const c=R.getClientRects();
       if(c.length>1&&b-a>1){for(let i=a;i<b;i++)put(i,i+1);return}
       const r=c[0];if(r)d.text(n.data.slice(a,b),(r.left-o.left)*q,(r.top-o.top+r.height*.95/1.2)*q,{charSpace:h?1.5:0})};
